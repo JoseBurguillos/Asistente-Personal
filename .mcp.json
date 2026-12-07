@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "asistente": {
+      "command": "C:\\Users\\josea\\OneDrive\\Desktop\\Asistente-mcp\\.venv\\Scripts\\python.exe",
+      "args": ["C:\\Users\\josea\\OneDrive\\Desktop\\Asistente-mcp\\servidor.py"]
+    }
+  }
+}
