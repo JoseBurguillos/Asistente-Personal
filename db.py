@@ -15,7 +15,7 @@ def conectar() -> sqlite3.Connection:
 
 
 def crear_tablas() -> None:
-    """Crea las tablas si todavía no existen."""
+    """Crea las tablas si todavía no existen y añade las columnas nuevas si faltan."""
     conexion = conectar()
     conexion.execute("""
         CREATE TABLE IF NOT EXISTS tareas (
@@ -25,9 +25,16 @@ def crear_tablas() -> None:
             hora        TEXT,                          -- formato HH:MM (opcional)
             prioridad   TEXT    NOT NULL DEFAULT 'media'
                         CHECK (prioridad IN ('baja', 'media', 'alta')),
-            completada  INTEGER NOT NULL DEFAULT 0     -- 0 = pendiente, 1 = hecha
+            completada  INTEGER NOT NULL DEFAULT 0,    -- 0 = pendiente, 1 = hecha
+            avisada     INTEGER NOT NULL DEFAULT 0     -- 0 = sin avisar, 1 = ya avisada
         )
     """)
+
+    # Migración: si la tabla ya existía de antes, no tiene la columna "avisada"
+    columnas = [fila["name"] for fila in conexion.execute("PRAGMA table_info(tareas)")]
+    if "avisada" not in columnas:
+        conexion.execute("ALTER TABLE tareas ADD COLUMN avisada INTEGER NOT NULL DEFAULT 0")
+
     conexion.commit()
     conexion.close()
     
@@ -78,6 +85,33 @@ def eliminar_tarea(id_tarea: int) -> bool:
     conexion.commit()
     conexion.close()
     return cursor.rowcount > 0
+
+
+def obtener_tareas_para_avisar(desde: str, hasta: str) -> list[dict]:
+    """Tareas pendientes, con hora y sin avisar, que empiezan entre 'desde' y 'hasta'.
+
+    'desde' y 'hasta' tienen el formato "AAAA-MM-DD HH:MM".
+    """
+    conexion = conectar()
+    filas = conexion.execute("""
+        SELECT id, titulo, fecha, hora
+        FROM tareas
+        WHERE completada = 0
+          AND avisada = 0
+          AND hora IS NOT NULL
+          AND (fecha || ' ' || hora) BETWEEN ? AND ?
+        ORDER BY fecha, hora
+    """, (desde, hasta)).fetchall()
+    conexion.close()
+    return [dict(fila) for fila in filas]
+
+
+def marcar_avisada(id_tarea: int) -> None:
+    """Apunta que ya se ha avisado de esta tarea, para no repetir el aviso."""
+    conexion = conectar()
+    conexion.execute("UPDATE tareas SET avisada = 1 WHERE id = ?", (id_tarea,))
+    conexion.commit()
+    conexion.close()
 
 
 if __name__ == "__main__":
