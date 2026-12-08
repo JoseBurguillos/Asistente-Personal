@@ -1,9 +1,14 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from mcp.server.mcpserver import MCPServer
+from pydantic import BaseModel, Field
+from mcp.server.mcpserver import AcceptedElicitation, Elicit, ElicitationResult, MCPServer, Resolve
 
-from db import crear_tablas, guardar_tarea, obtener_tareas_pendientes, marcar_completada, eliminar_tarea
+from db import (
+    crear_tablas, guardar_tarea, obtener_tareas_pendientes,
+    marcar_completada, eliminar_tarea, obtener_tarea,
+)
+
 
 # Creamos el servidor MCP y le damos un nombre
 servidor = MCPServer("Asistente")
@@ -83,15 +88,35 @@ def completar_tarea(id_tarea:int)->str:
     return f"No existe ninguna tarea pendiente con el id {id_tarea}"
     
 
+# --- Confirmación de borrado --------------------------------------------
+
+class Confirmacion(BaseModel):
+    """El formulario que verá el usuario: una sola casilla."""
+    confirmar: bool = Field(description="Marca la casilla para borrar la tarea definitivamente")
+
+
+def pedir_confirmacion(id_tarea: int) -> Elicit[Confirmacion]:
+    """Prepara la pregunta que el SERVIDOR le hará al usuario (no la IA)."""
+    tarea = obtener_tarea(id_tarea)
+    nombre = f"'{tarea['titulo']}'" if tarea else f"la tarea {id_tarea}"
+    return Elicit(f"¿Seguro que quieres borrar {nombre}? No se puede deshacer.", Confirmacion)
+
+
 @servidor.tool()
-def borrar_tarea(id_tarea:int)->str:
+def borrar_tarea(
+    id_tarea: int,
+    respuesta: Annotated[ElicitationResult[Confirmacion], Resolve(pedir_confirmacion)],
+) -> str:
     """Elimina una tarea de forma definitiva.
 
-    Antes de usarla, confirma con el usuario qué tarea es y que quiere borrarla,
-    porque no se puede deshacer. Si solo la ha terminado, usa completar_tarea.
+    El servidor pedirá confirmación al usuario por su cuenta antes de borrar.
+    Si el usuario solo ha terminado la tarea, usa completar_tarea en su lugar.
     """
+    if not (isinstance(respuesta, AcceptedElicitation) and respuesta.data.confirmar):
+        return f"Borrado cancelado: el usuario no ha confirmado. La tarea {id_tarea} sigue en la lista."
+
     if eliminar_tarea(id_tarea):
-            return f"Tarea {id_tarea} eliminada"
+        return f"Tarea {id_tarea} borrada 🗑️"
     return f"No existe ninguna tarea con el id {id_tarea}"
 
 

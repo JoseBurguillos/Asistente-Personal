@@ -87,6 +87,16 @@ def eliminar_tarea(id_tarea: int) -> bool:
     return cursor.rowcount > 0
 
 
+def obtener_tarea(id_tarea: int) -> dict | None:
+    """Devuelve una tarea por su id, o None si no existe."""
+    conexion = conectar()
+    fila = conexion.execute(
+        "SELECT id, titulo, fecha, hora FROM tareas WHERE id = ?", (id_tarea,)
+    ).fetchone()
+    conexion.close()
+    return dict(fila) if fila else None
+
+
 def obtener_tareas_para_avisar(desde: str, hasta: str) -> list[dict]:
     """Tareas pendientes, con hora y sin avisar, que empiezan entre 'desde' y 'hasta'.
 
